@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>TenTalk — Live Walkie-Talkie</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #141923;
+      --surface2: #1c2333;
+      --text: #f3f6fc;
+      --muted: #8b98b0;
+      --accent: #00f5a0;
+      --talk: #ff3b6b;
+      --rx: #7c5cff;
+      --border: rgba(255,255,255,0.08);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #172038 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 16px 32px;
+    }
+    .app { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 16px; }
+    header { display: flex; justify-content: space-between; align-items: center; }
+    .brand { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; }
+    .brand span { color: var(--accent); }
+    .pill {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--surface2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+    .pill.live { color: #052216; background: var(--accent); border-color: transparent; }
+    .pill.rx { color: #fff; background: var(--rx); border-color: transparent; }
+    .pill.tx { color: #fff; background: var(--talk); border-color: transparent; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .row { display: flex; gap: 10px; }
+    label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; display: block; margin-bottom: 4px; }
+    input {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-size: 15px;
+      outline: none;
+      user-select: text;
+    }
+    input:focus { border-color: var(--accent); }
+    .btn-connect {
+      width: 100%;
+      padding: 13px;
+      border-radius: 14px;
+      border: none;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      background: var(--accent);
+      color: #062116;
+      transition: transform 0.1s;
+    }
+    .btn-connect.on { background: #263044; color: #ff6b8b; border: 1px solid rgba(255,59,107,0.4); }
+    .ptt-stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 26px 0 18px;
+      gap: 16px;
+    }
+    .ring-wrap {
+      position: relative;
+      width: 230px;
+      height: 230px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pulse-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: rgba(0, 245, 160, 0.12);
+      transform: scale(0.92);
+      transition: transform 0.08s linear, background 0.15s;
+      pointer-events: none;
+    }
+    .ptt-btn {
+      position: relative;
+      width: 186px;
+      height: 186px;
+      border-radius: 50%;
+      border: 3px solid rgba(255,255,255,0.14);
+      background: radial-gradient(circle at 30% 25%, #24304a 0%, #121722 75%);
+      color: var(--text);
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 18px 45px rgba(0,0,0,0.45);
+      transition: transform 0.08s, border-color 0.15s, background 0.15s;
+      touch-action: none;
+    }
+    .ptt-btn .sub { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: 0.3px; }
+    .ptt-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .ptt-btn.talking {
+      transform: scale(0.95);
+      border-color: var(--talk);
+      background: radial-gradient(circle at 30% 25%, #ff4d7d 0%, #96143a 90%);
+      box-shadow: 0 0 45px rgba(255,59,107,0.45);
+    }
+    .ptt-btn.talking .sub { color: rgba(255,255,255,0.85); }
+    .ptt-btn.receiving {
+      border-color: var(--rx);
+      background: radial-gradient(circle at 30% 25%, #9175ff 0%, #3d2494 90%);
+      box-shadow: 0 0 45px rgba(124,92,255,0.45);
+    }
+    .ptt-btn.receiving .sub { color: rgba(255,255,255,0.9); }
+    .toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .chip-btn {
+      padding: 11px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .chip-btn.active { background: rgba(0,245,160,0.14); border-color: var(--accent); color: var(--accent); }
+    .peers { display: flex; flex-wrap: wrap; gap: 8px; }
+    .peer {
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--text);
+    }
+    .peer.talking { border-color: var(--rx); background: rgba(124,92,255,0.22); }
+    .note { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">Ten<span>Talk</span></div>
+      <div class="pill" id="statusPill">OFFLINE</div>
+    </header>
+
+    <div class="card">
+      <div class="row">
+        <div style="flex:1.2">
+          <label>Your Name</label>
+          <input id="nameInput" placeholder="e.g. Ali" maxlength="24" />
+        </div>
+        <div style="flex:1">
+          <label>Room Code</label>
+          <input id="roomInput" value="123456" maxlength="16" />
+        </div>
+      </div>
+      <button class="btn-connect" id="connectBtn">TURN ON (Connect)</button>
+    </div>
+
+    <div class="ptt-stage">
+      <div class="ring-wrap">
+        <div class="pulse-ring" id="pulseRing"></div>
+        <button class="ptt-btn" id="pttBtn" disabled>
+          <span id="pttIcon" style="font-size:34px">🎙️</span>
+          <span id="pttLabel">HOLD TO TALK</span>
+          <span class="sub" id="pttSub">Turn ON first</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="toggles">
+      <button class="chip-btn" id="lockMicBtn">🔒 Hands-Free Mic</button>
+      <button class="chip-btn" id="muteBtn">🔊 Speaker ON</button>
+    </div>
+
+    <div class="card">
+      <label>Online in Room</label>
+      <div class="peers" id="peersList"><span style="font-size:13px;color:var(--muted)">Not connected</span></div>
+    </div>
+
+    <div class="note">
+      Browser demo — yeh direct Android <b>TenTalk</b> app k sath live baat kr sakta hai.
+      Locked screen background playback k liye Android APK use kren.
+    </div>
+  </div>
+
+  <script>
+    const SAMPLE_RATE = 16000;
+    const clientId = 'web-' + Math.random().toString(36).slice(2, 10);
+
+    let ws = null;
+    let connected = false;
+    let talking = false;
+    let lockMic = false;
+    let muted = false;
+    let receivingFrom = null;
+
+    let audioCtx = null;
+    let micStream = null;
+    let micSource = null;
+    let micProcessor = null;
+    let nextPlayTime = 0;
+
+    const statusPill = document.getElementById('statusPill');
+    const nameInput = document.getElementById('nameInput');
+    const roomInput = document.getElementById('roomInput');
+    const connectBtn = document.getElementById('connectBtn');
+    const pttBtn = document.getElementById('pttBtn');
+    const pttIcon = document.getElementById('pttIcon');
+    const pttLabel = document.getElementById('pttLabel');
+    const pttSub = document.getElementById('pttSub');
+    const pulseRing = document.getElementById('pulseRing');
+    const lockMicBtn = document.getElementById('lockMicBtn');
+    const muteBtn = document.getElementById('muteBtn');
+    const peersList = document.getElementById('peersList');
+
+    nameInput.value = localStorage.getItem('tentalk_name') || 'WebUser';
+    roomInput.value = localStorage.getItem('tentalk_room') || '123456';
+
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SAMPLE_RATE });
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playChirp(freq = 880, dur = 0.08) {
+      if (muted) return;
+      try {
+        const ctx = ensureAudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    function setRing(level, color) {
+      const scale = 0.92 + Math.min(1, level) * 0.42;
+      pulseRing.style.transform = `scale(${scale.toFixed(3)})`;
+      pulseRing.style.background = color;
+    }
+
+    function updateUi() {
+      pttBtn.disabled = !connected;
+      pttBtn.classList.toggle('talking', talking);
+      pttBtn.classList.toggle('receiving', !talking && !!receivingFrom);
+
+      if (!connected) {
+        statusPill.textContent = 'OFFLINE';
+        statusPill.className = 'pill';
+        connectBtn.textContent = 'TURN ON (Connect)';
+        connectBtn.classList.remove('on');
+        pttIcon.textContent = '🎙️';
+        pttLabel.textContent = 'HOLD TO TALK';
+        pttSub.textContent = 'Turn ON first';
+        setRing(0, 'rgba(0,245,160,0.06)');
+        return;
+      }
+
+      connectBtn.textContent = 'TURN OFF (Disconnect)';
+      connectBtn.classList.add('on');
+
+      if (talking) {
+        statusPill.textContent = 'TALKING LIVE';
+        statusPill.className = 'pill tx';
+        pttIcon.textContent = '🔴';
+        pttLabel.textContent = lockMic ? 'TAP TO STOP' : 'SPEAKING...';
+        pttSub.textContent = 'Voice going live';
+      } else if (receivingFrom) {
+        statusPill.textContent = 'LIVE VOICE';
+        statusPill.className = 'pill rx';
+        pttIcon.textContent = '🔊';
+        pttLabel.textContent = receivingFrom;
+        pttSub.textContent = 'Speaking live now';
+      } else {
+        statusPill.textContent = 'LIVE • READY';
+        statusPill.className = 'pill live';
+        pttIcon.textContent = '🎙️';
+        pttLabel.textContent = lockMic ? 'TAP TO TALK' : 'HOLD TO TALK';
+        pttSub.textContent = 'Room ' + roomInput.value.trim().toUpperCase();
+        setRing(0, 'rgba(0,245,160,0.12)');
+      }
+    }
+
+    function renderPeers(peers) {
+      if (!peers || peers.length === 0) {
+        peersList.innerHTML = '<span style="font-size:13px;color:var(--muted)">No one else yet</span>';
+        return;
+      }
+      peersList.innerHTML = peers.map(p => {
+        const me = p.id === clientId ? ' (You)' : '';
+        const cls = p.talking ? 'peer talking' : 'peer';
+        const icon = p.talking ? '🔊 ' : '🟢 ';
+        return `<span class="${cls}">${icon}${escapeHtml(p.name)}${me}</span>`;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+
+    function playPcmChunk(arrayBuffer) {
+      if (muted) return;
+      const ctx = ensureAudioCtx();
+      const int16 = new Int16Array(arrayBuffer);
+      if (int16.length === 0) return;
+
+      const float32 = new Float32Array(int16.length);
+      let sum = 0;
+      for (let i = 0; i < int16.length; i++) {
+        const v = int16[i] / 32768;
+        float32[i] = v;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / int16.length);
+      setRing(rms * 3.5, 'rgba(124,92,255,0.28)');
+
+      const buffer = ctx.createBuffer(1, float32.length, SAMPLE_RATE);
+      buffer.copyToChannel(float32, 0);
+
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(ctx.destination);
+
+      const now = ctx.currentTime;
+      if (nextPlayTime < now || nextPlayTime > now + 0.5) {
+        nextPlayTime = now + 0.04;
+      }
+      src.start(nextPlayTime);
+      nextPlayTime += buffer.duration;
+    }
+
+    function downsampleTo16k(float32, inputRate) {
+      if (inputRate === SAMPLE_RATE) return float32;
+      const ratio = inputRate / SAMPLE_RATE;
+      const newLen = Math.round(float32.length / ratio);
+      const out = new Float32Array(newLen);
+      for (let i = 0; i < newLen; i++) {
+        out[i] = float32[Math.min(float32.length - 1, Math.floor(i * ratio))];
+      }
+      return out;
+    }
+
+    async function startTalking() {
+      if (!connected || talking) return;
+      try {
+        const ctx = ensureAudioCtx();
+        if (!micStream) {
+          micStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+          });
+        }
+        talking = true;
+        playChirp(920, 0.06);
+        ws.send(JSON.stringify({ type: 'talk_start' }));
+
+        micSource = ctx.createMediaStreamSource(micStream);
+        micProcessor = ctx.createScriptProcessor(2048, 1, 1);
+        micProcessor.onaudioprocess = (e) => {
+          if (!talking || !ws || ws.readyState !== WebSocket.OPEN) return;
+          const raw = e.inputBuffer.getChannelData(0);
+          const samples = downsampleTo16k(raw, ctx.sampleRate);
+          const pcm = new Int16Array(samples.length);
+          let sum = 0;
+          for (let i = 0; i < samples.length; i++) {
+            const s = Math.max(-1, Math.min(1, samples[i]));
+            pcm[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+            sum += s * s;
+          }
+          setRing(Math.sqrt(sum / samples.length) * 3.5, 'rgba(255,59,107,0.32)');
+          ws.send(pcm.buffer);
+        };
+        micSource.connect(micProcessor);
+        micProcessor.connect(ctx.destination);
+        updateUi();
+      } catch (err) {
+        alert('Mic permission error: ' + err.message);
+        talking = false;
+        updateUi();
+      }
+    }
+
+    function stopTalking() {
+      if (!talking) return;
+      talking = false;
+      if (micProcessor) { micProcessor.disconnect(); micProcessor = null; }
+      if (micSource) { micSource.disconnect(); micSource = null; }
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'talk_stop' }));
+      }
+      playChirp(620, 0.05);
+      updateUi();
+    }
+
+    function connect() {
+      ensureAudioCtx();
+      const name = nameInput.value.trim() || 'WebUser';
+      const room = roomInput.value.trim().toUpperCase() || '123456';
+      localStorage.setItem('tentalk_name', name);
+      localStorage.setItem('tentalk_room', room);
+
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url = `${proto}//${location.host}/ws?room=${encodeURIComponent(room)}&name=${encodeURIComponent(name)}&id=${encodeURIComponent(clientId)}`;
+      ws = new WebSocket(url);
+      ws.binaryType = 'arraybuffer';
+
+      ws.onopen = () => {
+        connected = true;
+        updateUi();
+      };
+
+      ws.onmessage = (event) => {
+        if (typeof event.data !== 'string') {
+          playPcmChunk(event.data);
+          return;
+        }
+        const msg = JSON.parse(event.data);
+        if (msg.type === 'welcome' || msg.type === 'peers') {
+          renderPeers(msg.peers);
+        } else if (msg.type === 'talk_start') {
+          receivingFrom = msg.fromName || 'Friend';
+          nextPlayTime = 0;
+          playChirp(740, 0.07);
+          updateUi();
+        } else if (msg.type === 'talk_stop') {
+          receivingFrom = null;
+          playChirp(520, 0.05);
+          updateUi();
+        } else if (msg.type === 'floor_busy') {
+          pttSub.textContent = (msg.holderName || 'Friend') + ' is talking';
+          stopTalking();
+        }
+      };
+
+      ws.onclose = () => {
+        stopTalking();
+        connected = false;
+        receivingFrom = null;
+        peersList.innerHTML = '<span style="font-size:13px;color:var(--muted)">Disconnected</span>';
+        updateUi();
+      };
+    }
+
+    function disconnect() {
+      stopTalking();
+      if (ws) { ws.close(); ws = null; }
+      if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+      connected = false;
+      updateUi();
+    }
+
+    connectBtn.onclick = () => connected ? disconnect() : connect();
+
+    lockMicBtn.onclick = () => {
+      lockMic = !lockMic;
+      lockMicBtn.classList.toggle('active', lockMic);
+      if (!lockMic) stopTalking();
+      updateUi();
+    };
+
+    muteBtn.onclick = () => {
+      muted = !muted;
+      muteBtn.classList.toggle('active', muted);
+      muteBtn.textContent = muted ? '🔇 Muted (DND)' : '🔊 Speaker ON';
+    };
+
+    pttBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (!connected) return;
+      if (lockMic) {
+        talking ? stopTalking() : startTalking();
+      } else {
+        startTalking();
+      }
+    });
+    window.addEventListener('pointerup', () => {
+      if (!lockMic && talking) stopTalking();
+    });
+    window.addEventListener('pointercancel', () => {
+      if (!lockMic && talking) stopTalking();
+    });
+
+    updateUi();
+  </script>
+</body>
+</html>
